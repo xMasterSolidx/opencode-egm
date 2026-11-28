@@ -1,10 +1,13 @@
 opencode-egm
 
 Copyright 2026 Azadk and contributors.
+Copyright 2026 xMasterSolidx and contributors (fork, EGM-Lite update).
 
 This product is an unofficial OpenCode V2 adapter for Google's
 Elephant-Goldfish Model (EGM) skill pack. It is not an officially
 supported Google product.
+
+Original adapter: https://github.com/AzadKshitij/opencode-egm
 
 Vendored EGM content (skills, personas, document standards, and
 documentation) is Copyright 2026 Google LLC and is distributed under the

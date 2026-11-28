@@ -118,6 +118,7 @@ export const SKILLS: readonly SkillSpec[] = [
   { id: "egm-resolve", directory: "egm-resolve" },
   { id: "egm-bootstrap", directory: "egm-bootstrap" },
   { id: "egm-drift-report", directory: "egm-drift-report" },
+  { id: "egm-lite", directory: "egm-lite" },
 ]
 
 export const AGENTS: readonly AgentSpec[] = [
@@ -141,6 +142,12 @@ export const AGENTS: readonly AgentSpec[] = [
     id: "egm-codebase-details",
     file: "codebase_details.md",
     title: "EGM Codebase Details",
+    role: "reviewer",
+  },
+  {
+    id: "egm-inventive-catalyst",
+    file: "inventive_catalyst.md",
+    title: "EGM Inventive Catalyst",
     role: "reviewer",
   },
   {

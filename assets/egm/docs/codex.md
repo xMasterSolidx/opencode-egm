@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Install and locate the plugin
 
-Install the whole plugin, including its personas and standards:
+For the desktop app, install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357). This listing is desktop-only.
+
+For Codex CLI, install the whole plugin, including its personas and standards:
 
 ```sh
 codex plugin marketplace add google/elephant-goldfish-model
@@ -27,8 +29,11 @@ user's project for bundled personas or standards.
 
 If the user's prompt or agent instructions file (`AGENTS.md`) has a line
 `EGM artifact directory: <path>`, write briefs, drafts, and reports to that
-folder: resolve a relative path against the working directory, and create the
-folder if it does not exist.
+folder. Resolve a relative path against the working directory. If a path from
+`AGENTS.md` resolves outside the working directory, after following symbolic
+links, ask the user to confirm it before creating the folder or writing there.
+If they decline or no one can confirm, use the working directory and say why.
+Create the folder if it does not exist.
 
 In ChatGPT Work, a skill may be exposed through a cloud resource identifier
 while supporting files live in the installed local bundle. Use the installed
@@ -66,6 +71,13 @@ services, or project instructions. Do not retrieve conversation history or
 memory to supply missing design context. An isolation test should use a unique
 parent-only marker and check the actual child result, not the parent's claim.
 
+The `fork_context: false` and `fork_turns: "none"` options concern parent
+conversation turns. They do not prove that Codex excludes host instruction
+files. Issue [#237](https://github.com/google/elephant-goldfish-model/issues/237)
+reports that Codex CLI 0.166.0 injected project and user `AGENTS.md` files
+despite `fork_turns: "none"`. Treat instruction-file exclusion as unverified
+unless a separate child-context probe confirms it for the tested host version.
+
 ## Questions and artifacts
 
 The shared skills' question payloads describe the intended interaction, not a
@@ -87,6 +99,10 @@ an authenticated Codex CLI and consume model usage. Installing or discovering
 the plugin alone does not establish end-to-end workflow support.
 
 ## ChatGPT
+
+Install the [published EGM plugin](https://chatgpt.com/plugins/plugins_6aeb90f47ec88191a3c107e01d3eb357) in the ChatGPT desktop app. This listing is desktop-only; it does not establish support for cloud Work sessions.
+
+### Test a local package
 
 For personal testing, open Plugins > Add > Upload plugin archive in ChatGPT.
 Package the runtime files from the repository root:

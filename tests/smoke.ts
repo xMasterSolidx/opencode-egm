@@ -23,7 +23,7 @@ const skillEditor = {
 registerSkills(skillEditor, root)
 
 assert.equal(skills.length, SKILLS.length)
-assert.equal(skills.length, 7)
+assert.equal(skills.length, 8)
 
 for (const skill of skills) {
   assert.ok(skill.content.includes("OpenCode V2 adapter"), `${skill.id} missing adapter preamble`)
@@ -51,7 +51,7 @@ assert.ok(!brainstormSkill.content.includes("directly in chat"), "brainstorm sti
 const reviewSkill = skills.find((skill) => skill.id === "egm-review")
 assert.ok(reviewSkill)
 assert.ok(
-  reviewSkill.content.includes("Ask for the path with the `question` tool"),
+  reviewSkill.content.includes("ask for the path with the `question` tool"),
   "review does not route the path prompt through the question tool",
 )
 
@@ -67,7 +67,7 @@ const agentEditor = {
 registerAgents(agentEditor, root)
 
 assert.equal(agents.length, AGENTS.length)
-assert.equal(agents.length, 10)
+assert.equal(agents.length, 11)
 
 for (const agent of agents) {
   assert.equal(agent.mode, "subagent", `${agent.id} should be a subagent`)
@@ -105,7 +105,7 @@ registerCommands(
   root,
 )
 
-assert.equal(commands.length, 7)
+assert.equal(commands.length, 8)
 
 const brainstorm = commands.find((command) => command.name === "egm-brainstorm")
 assert.ok(brainstorm)

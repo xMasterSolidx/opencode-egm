@@ -35,6 +35,23 @@ EGM:
 Skills are attached to `/egm-*` commands automatically. If a skill is not attached
 for any reason, read its `SKILL.md` at the absolute path under the bundle root.
 
+## Commands
+
+| Command | Skill | Phases |
+| --- | --- | --- |
+| `/egm-brainstorm` | `egm-brainstorm` | Idea intake, Goldfish lenses, `concepts_brief.md` |
+| `/egm-lite` | `egm-lite` | `checklist`, `exec`, `review` / `goldfish` (one phase per turn) |
+| `/egm-draft` | `egm-draft` | Section-by-section design drafting |
+| `/egm-review` | `egm-review` | Stages 5-9 |
+| `/egm-review-loop` | `egm-review-loop` | Antagonistic review loop |
+| `/egm-resolve` | `egm-resolve` | Classify and apply findings |
+| `/egm-bootstrap` | `egm-bootstrap` | README contracts across a subtree |
+| `/egm-drift-report` | `egm-drift-report` | Doc-to-code drift |
+
+`egm-lite` is stateful across turns by design: after the critique it waits for
+the literal command `checklist`, then `exec`, then `review` or `goldfish`.
+Driving two phases in one message is a protocol violation, not a shortcut.
+
 ## Subagents
 
 By default OpenCode limits subagent nesting to depth 1, meaning a subagent
@@ -66,6 +83,7 @@ Registered persona types:
 - `egm-comprehension`
 - `egm-implementation-readiness`
 - `egm-codebase-details`
+- `egm-inventive-catalyst`
 - `egm-structural`
 - `egm-style`
 - `egm-synthesizer` (aggregator only)

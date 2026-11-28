@@ -24,6 +24,7 @@ const NESTABLE_AGENTS = [
   "egm-comprehension",
   "egm-implementation-readiness",
   "egm-codebase-details",
+  "egm-inventive-catalyst",
   "egm-structural",
   "egm-style",
   "egm-synthesizer",

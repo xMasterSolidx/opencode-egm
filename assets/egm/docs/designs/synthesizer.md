@@ -83,10 +83,10 @@ context:
 
 ### 2. `Mode: BRAINSTORM` (Concept Ideation)
 
-*   **6-Lens Swarm**: Spawns parallel brainstormers across six perspectives:
+*   **7-Lens Swarm**: Spawns parallel brainstormers across seven perspectives:
     `Skeptical Architect`, `Codebase Grounding Auditor`, `UX & Ergonomics`,
-    `Naive Comprehension`, `Implementation Feasibility`, and `Structural
-    Design`.
+    `Naive Comprehension`, `Implementation Feasibility`, `Structural Design`, and
+    `Inventive Catalyst (Contradiction Resolution)`.
 *   **Concept Synthesis**: Aggregates divergent ideas, highlights hidden risks,
     identifies existing infrastructure reuse opportunities, and compiles a
     unified `concepts_brief.md` artifact.
@@ -113,7 +113,8 @@ context:
 
 | File Path | Type | Purpose & Reason for Existence |
 | :-------- | :--- | :----------------------------- |
-| `agents/synthesizer.md` | Persona Prompt | System prompt, tool permissions, and operational logic for the `synthesizer` orchestration persona. |
+| `agents/synthesizer.md` | Persona Prompt | System prompt and operational logic for the `synthesizer` orchestration persona. |
+| `.claude-plugin/agents/synthesizer.md` | Claude Code Adapter | Registers the synthesizer with Claude Code, loads the persona, and sets its tool permissions. |
 
 ## References
 

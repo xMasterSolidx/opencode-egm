@@ -43,7 +43,7 @@ The full review pipeline executes five sequential evaluation phases:
 
 ```mermaid
 flowchart TD
-    Start([Target Design Doc]) --> Step5[Step 5: Zoom Out Review]
+    Start([Target Design Doc]) --> Step5["Step 5: Initial Strategic Review (Zoom Out + Inventive Catalyst)"]
     Step5 --> Gate5{Pass / Abort?}
     Gate5 -- Abort --> FixArch[Refactor Architecture]
     Gate5 -- Pass --> Step6[Step 6: Comprehension Test]
@@ -63,12 +63,13 @@ flowchart TD
 
 ### Stage Breakdown
 
-1.  **Step 5: Zoom Out Review (Altitude Check)**:
+1.  **Step 5: Initial Strategic Review (Altitude & Contradiction Check)**:
     *   *Target*: Full Document.
-    *   *Persona*: [`zoom_out`](../../agents/zoom_out.md) (Skeptical Architect).
-    *   *Standard*: `zoom-out-standard.md`.
+    *   *Personas*: [`zoom_out`](../../agents/zoom_out.md) (Skeptical Architect), [`inventive_catalyst`](../../agents/inventive_catalyst.md) (Inventive Catalyst).
+    *   *Standards*: `zoom-out-standard.md` (for `zoom_out`), Inlined Pattern Catalog (for `inventive_catalyst`).
     *   *Focus*: Validates problem framing, rejects speculative features
-        (YAGNI), and verifies reuse of existing infrastructure before investing in
+        (YAGNI), identifies technical contradictions, suggests pattern resolutions,
+        and verifies reuse of existing infrastructure before investing in
         detailed review passes.
 2.  **Step 6: Comprehension Test (Self-Containment Check)**:
     *   *Target*: `FeatureRange` vs `DetailedRange`.
@@ -80,7 +81,7 @@ flowchart TD
     *   *Target*: `FeatureRange` (High-Level Architecture).
     *   *Personas*: [`design_critic`](../../agents/design_critic.md),
         [`structural`](../../agents/structural.md), [`style`](../../agents/style.md).
-    *   *Standards*: `feature-spec-standard.md`, `heilmeier-standard.md`.
+    *   *Standard*: `feature-spec-standard.md` (for `design_critic` and `structural`).
     *   *Focus*: Probes single points of failure (SPOFs), scaling limits,
         failure modes, and edge cases.
 4.  **Step 8: Intermediate Zoom Out Review (Post-Critic Pruning)**:
@@ -95,9 +96,11 @@ flowchart TD
     *   *Target*: `DetailedRange` (`## Detailed Implementation Plan`).
     *   *Personas*: [`implementation_readiness`](../../agents/implementation_readiness.md),
         [`codebase_details`](../../agents/codebase_details.md), [`style`](../../agents/style.md).
-    *   *Standards*: `implementation-readiness-standard.md`, `re-implementation-standard.md`.
-    *   *Focus*: Verifies that every file touched is listed with rationale, API
-        signatures match current codebase reality, and step-by-step test plans exist.
+    *   *Standard*: `implementation-readiness-standard.md` (for
+        `implementation_readiness` and `codebase_details`).
+    *   *Focus*: Verifies that every file touched is listed as an explicit
+        repository-relative write boundary with rationale, API signatures match
+        current codebase reality, and step-by-step test plans exist.
 
 --------------------------------------------------------------------------------
 
@@ -113,7 +116,8 @@ All reviewer persona prompts reside under [`agents/`](../../agents/):
 | [`agents/implementation_readiness.md`](../../agents/implementation_readiness.md) | Tech Lead Auditor | Ensures implementation plans contain unambiguous, deterministic instructions, complete file lists, and verification steps. |
 | [`agents/codebase_details.md`](../../agents/codebase_details.md) | Codebase Auditor | Cross-references referenced paths, classes, and function signatures against live source code to prevent drift and hallucinated APIs. |
 | [`agents/structural.md`](../../agents/structural.md) | Layout Validator | Enforces standard heading hierarchy, table formatting, and document template conformance. |
-| [`agents/style.md`](../../agents/style.md) | Technical Copy Editor | Strips conversational filler, enforces factual, objective tone, and ensures adherence to concise technical writing standards. |
+| [`agents/style.md`](../../agents/style.md) | Technical Copy Editor | Strips conversational filler, enforces factual, objective tone, calibrates defensive caveats (`DROP` / `CALIBRATE` / `RELOCATE` / `KEEP`), and ensures adherence to concise technical writing standards. |
+| [`agents/inventive_catalyst.md`](../../agents/inventive_catalyst.md) | Inventive Catalyst | Applies TRIZ principles to identify technical contradictions, false compromises, and pattern-based resolutions. |
 | [`agents/synthesizer.md`](../../agents/synthesizer.md) | Review Synthesizer | Spawns reviewers in parallel, deduplicates findings, formats file links, and writes consolidated report artifacts. |
 
 --------------------------------------------------------------------------------
@@ -186,7 +190,7 @@ drafting.
 | `skills/egm-resolve/SKILL.md` | Skill Definition | Elephant resolution engine managing `CONTEST` vs `PROPOSE FIX` triage and automated fixes. |
 | `skills/egm-resolve/TEST.md` | Unit Tests | Verification test scenarios validating the finding categorization and resolution loop. |
 | `skills/egm-resolve/test_scenarios.yaml` | Evaluation Benchmark | Benchmark test suite evaluating model resolution and fix proposal accuracy. |
-| `agents/*.md` | Persona Prompts | System prompt instructions for all 7 Goldfish reviewers and the Synthesizer. |
+| `agents/*.md` | Persona Prompts | System prompt instructions for all 8 Goldfish reviewers and the Synthesizer. |
 | `resources/document_standards/*.md` | Document Standards | Evaluation rubrics and standards for feature specs, implementation readiness, and simplicity. |
 
 ## References

@@ -5,6 +5,13 @@ Unofficial OpenCode V2 adapter for Google's
 skill pack. It bundles the EGM skills, reviewer personas, and `/egm-*` commands
 as one self-contained plugin.
 
+This repository is a fork of
+[AzadKshitij/opencode-egm](https://github.com/AzadKshitij/opencode-egm). The
+adapter code is the original author's work; this fork re-syncs the vendored EGM
+content to upstream `4693375` (`2026-11-26`), adds `egm-lite` and the
+`egm-inventive-catalyst` persona, and fixes several text-adaptation bugs that
+left upstream host-specific wording in the registered skills.
+
 This is **not** an officially supported Google product.
 
 ## Requirements
@@ -33,11 +40,12 @@ Restart OpenCode afterward. From a local checkout, add its absolute path to
 
 ## Use
 
-The plugin adds seven commands:
+The plugin adds eight commands:
 
 | Command | What you pass | What it produces |
 | --- | --- | --- |
 | `/egm-brainstorm <idea>` | Idea in plain language | `concepts_brief.md` |
+| `/egm-lite [task]` | Small task, refactor, bug fix, or spec revision | `egm_lite_checklist.md`, then the reviewed diff |
 | `/egm-draft [context file]` | Brief or notes; defaults to `concepts_brief.md` | `design_draft.md` |
 | `/egm-review <file> [step]` | Target design file; optional preset or stage | `goldfish_review_report.md` |
 | `/egm-review-loop <file>` | Target plus reviewers and standards; asks for anything missing | `goldfish_review_report.md` |
@@ -54,6 +62,10 @@ Paths are relative to the project you opened in OpenCode.
 3. `/egm-review` sends fresh-context reviewers at the draft.
 4. `/egm-resolve` classifies each finding and applies the fixes you approve.
 
+For a small change, skip the design document and use `/egm-lite`: it runs the
+same Elephant/Goldfish split as a four-phase loop (`checklist`, `exec`,
+`review`, `goldfish`) on a checklist instead of a formal design.
+
 You can start at any step; `/egm-review` works directly on a design document you
 already wrote.
 
@@ -66,10 +78,14 @@ already wrote.
 /egm-review design_draft.md feature_spec Context: src/api/
 /egm-review-loop design_draft.md
 /egm-resolve design_draft.md
+/egm-lite Move retry policy into a shared client
 /egm-bootstrap src/
 /egm-drift-report docs/designs
 ```
 
+- `/egm-lite` runs one phase per command. After the critique it waits for
+  `checklist`, then `exec`, then `review` or `goldfish`; each phase is a
+  separate turn by design. Do not expect it to run end to end in one message.
 - `/egm-review` asks for a pipeline preset unless you name one:
   `feature_spec`, `implementation`, `uninterrupted`, or a stage from `5` to `9`.
 - `/egm-resolve` works best in the session that produced the draft.

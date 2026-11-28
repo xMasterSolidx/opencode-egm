@@ -8,6 +8,7 @@ const PERSONAS = [
   ["egm-style", "style.md"],
   ["egm-implementation-readiness", "implementation_readiness.md"],
   ["egm-codebase-details", "codebase_details.md"],
+  ["egm-inventive-catalyst", "inventive_catalyst.md"],
   ["egm-synthesizer", "synthesizer.md"],
   ["egm-bootstrap-orchestrator", "bootstrap_orchestrator.md"],
   ["egm-goldfish-explorer", "goldfish_explorer.md"],
@@ -20,7 +21,8 @@ function skillPreamble(root: string, skillDirectory: string): string {
     "> - **Subagents:** spawn each Goldfish with `task` and `subagent_type` set to",
     ">   a persona registered by this plugin: `egm-zoom-out`, `egm-design`,",
     ">   `egm-comprehension`, `egm-implementation-readiness`,",
-    ">   `egm-codebase-details`, `egm-structural`, `egm-style`,",
+    ">   `egm-codebase-details`, `egm-inventive-catalyst`, `egm-structural`,",
+    ">   `egm-style`,",
     ">   `egm-synthesizer`, `egm-bootstrap-orchestrator`, or",
     ">   `egm-goldfish-explorer`. If a named type is rejected, use",
     '>   `subagent_type: "general"` and tell the child to read the absolute persona path',
@@ -48,7 +50,7 @@ function skillPreamble(root: string, skillDirectory: string): string {
     ">   If the user's prompt or `AGENTS.md` contains `EGM artifact directory: <path>`,",
     ">   write there instead and create the directory. Do not dump large artifacts into chat.",
     "> - **Tools:** `read`, `grep`, `glob`, `write`, `edit`, `bash`, `task`, `question`.",
-    ">   Do not call harness-specific names from other hosts. Use `task` for subagents",
+    ">   Do not call tool names from other agent hosts. Use `task` for subagents",
     ">   and `question` for gates.",
     "> - **Paths:** all bundle paths below are absolute. Resolve `references/...` against",
     ">   this skill's directory, `" + skillDirectory + "`.",
@@ -115,7 +117,7 @@ const OPENCODE_HARNESS_NOTE = [
 ].join("\n")
 
 const BOOTSTRAP_SCOUT = [
-  "1.  **Scout Registration**: Use the pre-registered read-only",
+  "1.  **Scout Setup (`egm-goldfish-explorer`)**: Use the pre-registered read-only",
   "    `egm-goldfish-explorer` subagent. Call `task` with",
   '    `subagent_type: "egm-goldfish-explorer"` and give it the directory to scan.',
   "    It returns the JSON object with `interface`, `invariants`, and",
@@ -124,17 +126,132 @@ const BOOTSTRAP_SCOUT = [
 ].join("\n")
 
 function replacePaths(text: string, root: string, skillDirectory: string): string {
+  const base = toPosix(root)
+  const skillDir = toPosix(skillDirectory)
   let result = text
 
-  result = result.replaceAll("${CLAUDE_PLUGIN_ROOT}/docs/claude.md", root + "/docs/opencode.md")
-  result = result.replaceAll("${CLAUDE_PLUGIN_ROOT}", root)
-  result = result.replaceAll("../../docs/codex.md", root + "/docs/opencode.md")
-  result = result.replaceAll("../../docs/claude.md", root + "/docs/opencode.md")
-  result = result.replaceAll("docs/harnesses.md", root + "/docs/opencode.md")
-  result = result.replaceAll("agents/", root + "/agents/")
-  result = result.replaceAll("resources/", root + "/resources/")
-  result = result.replace(/\(references\//g, "(" + skillDirectory + "/references/")
-  result = result.replace(/`references\//g, "`" + skillDirectory + "/references/")
+  // Collapse the upstream relative links that point outside a skill directory.
+  // These must run before the bare-token rewrite below, otherwise the leftover
+  // "../" segments survive and the token pass produces duplicated roots.
+  result = result.replaceAll("../../../docs/codex.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../docs/codex.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../../docs/claude.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../docs/claude.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../../docs/harnesses.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../docs/harnesses.md", base + "/docs/opencode.md")
+  result = result.replaceAll("../../resources/", base + "/resources/")
+  result = result.replaceAll("../../agents/", base + "/agents/")
+  result = result.replace(/\.\.\/egm-([a-z0-9-]+)\/SKILL\.md/g, base + "/skills/egm-$1/SKILL.md")
+
+  // The Claude placeholder resolves to the bundle root. Run it after the
+  // relative links so the resulting root is not rewritten a second time.
+  result = result.replaceAll("${CLAUDE_PLUGIN_ROOT}", base)
+
+  // Drop harness-specific asides that name another host's install mechanics.
+  result = result.replace(/ \(Claude Code: `[^`]*`; pathless `<SKILL>`: `[^`]*`\)/g, "")
+  result = result.replace(
+    /When running in Codex or ChatGPT Work, first read \[Codex integration\]\([^)]*\)\.\nIn Claude Code or Cowork, read `[^`]*` first\.\n?/,
+    "",
+  )
+
+  // Bare bundle tokens. The lookbehind keeps already-resolved absolute paths
+  // (`<root>/agents/`, `<root>/resources/`) from being prefixed twice.
+  result = result.replace(/(?<![\w/.\-])agents\//g, base + "/agents/")
+  result = result.replace(/(?<![\w/.\-])resources\//g, base + "/resources/")
+  result = result.replace(/\[harnesses\.md\]/g, "[OpenCode integration]")
+  result = result.replace(/\(references\//g, "(" + skillDir + "/references/")
+  result = result.replace(/`references\//g, "`" + skillDir + "/references/")
+
+  return result
+}
+
+/**
+ * Rewrite harness-specific wording to OpenCode mechanics.
+ *
+ * The upstream text is written for any host and names Antigravity, Claude Code,
+ * Codex, or "your harness's subagent tool". This pass is the single place those
+ * phrases become OpenCode's `task` tool, `write`/`edit` tools, and configured
+ * artifact directory, so the vendored files stay byte-identical on disk.
+ */
+function adaptHarnessWording(text: string): string {
+  let result = text
+
+  // Tool-name parentheticals that enumerate other hosts.
+  result = result.replace(
+    /your harness's subagent tool \(Antigravity: `invoke_subagent`; Claude Code: `Agent`; Codex: `spawn_agent`\)/g,
+    "OpenCode's `task` tool",
+  )
+  result = result.replace(
+    /harness's subagent tool \(`invoke_subagent`, `Agent`, or `spawn_agent`\)/g,
+    "`task` tool",
+  )
+  result = result.replace(
+    /If host harness exposes no\s+fresh-context subagent tool\s+\(`invoke_subagent`, `Agent`, or `spawn_agent`\),/g,
+    "If OpenCode exposes no\n    fresh-context `task` tool,",
+  )
+  result = result.replace(
+    /If harness exposes no\s+fresh-context subagent tool,/g,
+    "If OpenCode exposes no\n    fresh-context `task` tool,",
+  )
+  result = result.replace(
+    /Spawn subagent via your harness's\s+subagent tool \(\s*\)/g,
+    "Spawn the subagent with OpenCode's `task` tool",
+  )
+  result = result.replace(
+    /Spawn subagent via your harness's\s+subagent tool/i,
+    "Spawn the subagent with OpenCode's `task` tool",
+  )
+
+  // Artifact directory phrasing.
+  result = result.replace(
+    /\(or your harness's\s+artifact\s+directory, if it has one\)/g,
+    "(or the configured EGM artifact directory, if one is set)",
+  )
+  result = result.replace(
+    /or your harness's\s+artifact\s+directory/g,
+    "or the configured EGM artifact directory",
+  )
+  result = result.replace(
+    /your harness's\s+artifact\s+directory, if it has one/g,
+    "the configured EGM artifact directory, if one is set",
+  )
+  result = result.replace(
+    /\(or harness artifact\s+directory\)/g,
+    "(or the configured EGM artifact directory)",
+  )
+  result = result.replace(
+    /or harness artifact\s+directory/g,
+    "or the configured EGM artifact directory",
+  )
+  result = result.replace(
+    /your harness's\s+artifact\s+directory/g,
+    "the configured EGM artifact directory",
+  )
+
+  // File-writing tool.
+  result = result.replace(/your\s+harness's file-writing tool/g, "your `write` / `edit` tools")
+
+  // Inline delegation fallback that enumerates other hosts' subagent names.
+  result = result.replace(
+    /spawn fresh-context subagents \(`invoke_subagent` \/ `Agent` \/ `spawn_agent`\)/g,
+    "spawn fresh-context subagents with `task`",
+  )
+  result = result.replace(/or run scout steps inline if no subagent tool exists/g, "or run scout steps inline if no `task` tool exists")
+  result = result.replace(/if no subagent tool exists/g, "if no `task` tool exists")
+  result = result.replace(/if no subagent tool exists, stop and tell the user that a review in the same context is not a Goldfish review/g,
+    "if no `task` tool exists, stop and tell the user that a review in the same context is not a Goldfish review")
+
+  // Remaining generic host references.
+  result = result.replace(/if your harness cannot nest subagents/gi, "if OpenCode's `task` cannot nest subagents")
+  result = result.replace(/where your harness registers named subagents/gi, "where OpenCode registers named subagents")
+  result = result.replace(/If your harness has no subagent tool/gi, "If OpenCode has no `task` tool")
+  result = result.replace(/your harness's subagent tool/gi, "OpenCode's `task` tool")
+  result = result.replace(/harness's subagent tool/gi, "`task` tool")
+  result = result.replace(/host harness/gi, "OpenCode")
+  result = result.replace(/harness's artifact/gi, "configured EGM artifact")
+  result = result.replace(/harness artifact/gi, "configured EGM artifact")
+  result = result.replace(/your harness/gi, "OpenCode")
+  result = result.replace(/harness-specific names from other hosts/g, "tool names from other agent hosts")
 
   return result
 }
@@ -152,19 +269,122 @@ function insertAfterTitle(markdown: string, block: string): string {
 function adaptQuestionGates(text: string): string {
   let result = text
 
-  // Intake blocks that explicitly send the model to plain chat and end the turn.
+  // egm-review intake: missing TargetFile.
   result = result.replace(
-    /\*   Prompt the user in chat for the path via a regular text message \(do NOT\s+use structured question tools such as `question`, as providing an\s+arbitrary file path is an open-ended text input, not a choice between\s+fixed options\) and end your turn\./,
-    "*   Ask for the path with the `question` tool. Offer the most likely file as\n" +
-      "        an option; the user can type any path in the free-form answer field.\n" +
-      "        After the tool returns, continue with the workflow.",
+    /1\. \*\*`TargetFile`\*\*: If missing, explain in plain chat that the design\s+document path is required to analyze its structure and semantic split, ask\s+for the path, and end your turn\./,
+    "1. **`TargetFile`**: If missing, ask for the path with the `question` tool:\n" +
+      "   offer the most likely design file as the first option and let the user\n" +
+      "   type any path in the free-form answer field. Continue the workflow in\n" +
+      "   the same turn after it returns.",
   )
 
+  // egm-review intake: missing GoldfishContext.
   result = result.replace(
-    /\*   Prompt the user in chat via regular text if they wish to provide\s+additional context files\. Do NOT use structured question tools for\s+open-ended file paths\./,
-    "*   Ask whether to add context files with the `question` tool. Offer\n" +
-      '        "No additional context" and "Use files referenced in the document"\n' +
-      "        as options; the user can type paths in the free-form answer field.",
+    /2\. \*\*`GoldfishContext`\*\*: Once `TargetFile` is known, if `GoldfishContext`\s+is missing, explain in plain chat that baseline context files are optional\s+\(workspace-internal linked files are added automatically; other links and\s+URLs require approval\), ask if they wish to provide additional context\s+files \(do NOT use a structured question tool for open-ended file paths\),\s+and end your turn\./,
+    "2. **`GoldfishContext`**: Once `TargetFile` is known, if `GoldfishContext` is\n" +
+      "   missing, ask with the `question` tool. Offer \"No additional context\" and\n" +
+      "   \"Use the files linked in the document\" as options; the user can type\n" +
+      "   paths in the free-form answer field. Mention that workspace-internal\n" +
+      "   links are added automatically and that outside links and URLs need\n" +
+      "   approval. Continue after it returns.",
+  )
+
+  // egm-review / egm-review-loop: outside links and URLs.
+  result = result.replace(
+    /\* If any link resolves outside the working directory or is a URL, list\s+those links in plain chat, ask which to include, and end your turn\s+\(if unattended\/headless, leave them all out and continue\)\./,
+    "* If any link resolves outside the working directory or is a URL, list\n" +
+      "  those links, then ask which to include with the `question` tool: offer\n" +
+      "  \"Include none\" plus one option per link, and let the user type others in\n" +
+      "  the free-form field (if unattended/headless, leave them all out and\n" +
+      "  continue).",
+  )
+
+  // egm-review: URL saving failure.
+  result = result.replace(
+    /\* Because some reviewers cannot open URLs, save the raw page of each URL\s+in `GoldfishContext` as a new file in the working \(or harness artifact\)\s+directory and pass its absolute path instead\. If saving fails, ask the user\s+for a local copy and end your turn \(if unattended\/headless, leave it out,\s+tell the user, and continue\)\./,
+    "* Because some reviewers cannot open URLs, save the raw page of each URL in\n" +
+      "  `GoldfishContext` as a new file in the working (or harness artifact)\n" +
+      "  directory and pass its absolute path instead. If saving fails, ask for a\n" +
+      "  local copy with the `question` tool; offer \"Skip this URL\" as an option\n" +
+      "  and a free-form field for the path (if unattended/headless, leave it out,\n" +
+      "  tell the user, and continue).",
+  )
+
+  // egm-review-loop: URL saving failure.
+  result = result.replace(
+    /ask the user for a local copy and end your turn; if no one can answer,\s+as in a headless run, leave it out, tell the user, and keep going\./,
+    "ask for a local copy with the `question` tool, offering \"Skip this URL\"\n" +
+      "    plus a free-form field for the path; if no one can answer, as in a\n" +
+      "    headless run, leave it out, tell the user, and keep going.",
+  )
+
+  // egm-bootstrap: safety gate and drift gate wording.
+  result = result.replace(
+    /request user approval\s+\(via structured single-select question tool if available,\s+or plain chat\)\s+before proceeding with full-tree execution or spawning workers\./,
+    "request user approval with the `question` tool\n    before proceeding with full-tree execution or spawning workers.",
+  )
+  result = result.replace(
+    /`options`: `\["\(Recommended\) Yes, run drift report on modified contracts", "No, skip drift review"\]`/,
+    '`options`: `["Yes, run drift report on modified contracts", "No, skip drift review"]`',
+  )
+
+  // egm-draft: empty write-in guard.
+  result = result.replace(
+    /Prompt in chat: `"Please specify the adjustments or additions\s+needed for \[Section Name\] \(either via inline comments on design_draft\.md\s+or here in chat\) so I can revise the draft\."` and yield active execution\s+to wait for user clarification in chat\./,
+    'Ask with the `question` tool: `"Please specify the adjustments or\n' +
+      '        additions needed for [Section Name] (either via inline comments on\n' +
+      '        design_draft.md or in the free-form answer field) so I can revise\n' +
+      '        the draft."` Continue after it returns.',
+  )
+
+  // egm-draft: missing context file intake.
+  result = result.replace(
+    /\*   \*\*Priority 3: Interactive Chat Prompt\*\*: If neither file exists, prompt\s+the user in chat for the feature's problem statement, goals, and\s+technical context, or suggest that the user start the `egm-brainstorm`\s+skill with the host's command form \(for example `\/egm-brainstorm`\s+in Claude Code and agy CLI, or the skill picker in Codex\)\./,
+    "*   **Priority 3: Interactive Intake**: If neither file exists, ask with the\n" +
+      "        `question` tool for the feature's problem statement, goals, and\n" +
+      "        technical context, or suggest starting `/egm-brainstorm`. Continue\n" +
+      "        after it returns.",
+  )
+
+  // egm-draft: author resolution.
+  result = result.replace(
+    /Otherwise use `git config user\.name`, then `GIT_AUTHOR_NAME`\. If neither is\s+set, prompt the user in chat\. Record it in the document header\./,
+    "Otherwise use `git config user.name`, then `GIT_AUTHOR_NAME`. If neither is\n" +
+      "    set, ask with the `question` tool. Record it in the document header.",
+  )
+
+  // egm-draft: custom design directory.
+  result = result.replace(
+    /`<DESIGN_DIR>` to supplied path\. If empty write-in, prompt in chat:\s+`"Please specify the custom target directory path where you would like\s+to save the design document\."` and yield active execution\./,
+    '`<DESIGN_DIR>` to supplied path. If the write-in is empty, ask with the\n' +
+      '        `question` tool: `"Please specify the custom target directory path\n' +
+      '        where you would like to save the design document."` Continue after\n' +
+      "        it returns.",
+  )
+
+  // egm-brainstorm / egm-draft: cross-skill handoff wording that names other hosts.
+  result = result.replace(
+    /with the host's\s+command form\s*\(for\s*example\s*(`\/egm[-:a-z]*[^`]*`)\s*in\s*Claude\s*Code\s*and\s*agy\s*CLI,\s*or\s*the\s*skill\s*picker\s*in\s*Codex\)/g,
+    (match, command: string) =>
+      "with `" + command.replace(/`/g, "").replaceAll("egm:egm-", "egm-") + "`",
+  )
+
+  // egm-draft: Codex-specific link advice.
+  result = result.replace(
+    /\(e\.g\., `\[([^\]]+)\]\(([^)]+)\)` in Codex\)/g,
+    "(e.g., `[$1]($2)`)",
+  )
+
+  // egm-brainstorm: leftover comma after the rewritten handoff.
+  result = result.replace(
+    /skill with (`\/egm-draft`), noting that it automatically/,
+    "skill with $1, noting that it automatically",
+  )
+
+  // egm-brainstorm: author fallback.
+  result = result.replace(
+    /then `GIT_AUTHOR_NAME`; if neither is set, ask in chat\./,
+    "then `GIT_AUTHOR_NAME`; if neither is set, ask with the `question` tool.",
   )
 
   // Brainstorm's open-ended clarification loop.
@@ -238,39 +458,38 @@ function adaptQuestionGates(text: string): string {
 export function adaptSkillContent(skillId: string, raw: string, root: string): string {
   const { body } = parseFrontmatter(raw)
   const skillDirectory = bundlePath(root, "skills", skillId)
+  const posixRoot = toPosix(root)
+  const posixSkillDirectory = toPosix(skillDirectory)
 
-  let text = replacePaths(body, root, skillDirectory)
+  let text = replacePaths(body, posixRoot, posixSkillDirectory)
 
   text = text.replace(
     /When running in Codex or ChatGPT Work[\s\S]*?In Claude Code or Cowork[^\n]*\n/,
-    OPENCODE_HARNESS_NOTE + "\n",
+    OPENCODE_HARNESS_NOTE.replaceAll("{{ROOT}}", posixRoot) + "\n",
   )
 
   text = text.replace(
     /## Delegation\r?\n[\s\S]*?(?=\r?\n## )/,
-    delegationBlock(root, skillId) + "\n",
+    delegationBlock(posixRoot, skillId) + "\n",
   )
 
   text = text.replaceAll("ask_question", "question")
   text = adaptQuestionGates(text)
-  text = text.replaceAll("your harness's subagent tool", "OpenCode's `task` tool")
-  text = text.replaceAll(
-    "harness's artifact directory, if it has one",
-    "configured EGM artifact directory, if one is set",
-  )
-  text = text.replace(/(?<!egm-)goldfish-explorer/g, "egm-goldfish-explorer")
-  text = text.replace(/\ba egm-goldfish-explorer/g, "an egm-goldfish-explorer")
+  text = text.replaceAll("/egm:egm-", "/egm-")
+  text = adaptHarnessWording(text)
 
   if (skillId === "egm-bootstrap") {
     text = text.replace(
-      /1\.\s+\*\*Scout Registration\*\*[\s\S]*?(?=2\.\s+\*\*Post-Order Traversal\*\*)/,
-      BOOTSTRAP_SCOUT + "\n\n",
+      /1\.\s+\*\*Scout Setup \(`goldfish-explorer`\)\*\*[\s\S]*?(?=2\.\s+\*\*Post-Order Traversal)/,
+      BOOTSTRAP_SCOUT + "\n",
     )
   }
 
-  text = text.replaceAll("{{ROOT}}", root)
+  text = text.replaceAll("{{ROOT}}", posixRoot)
+  text = text.replace(/(?<!egm-)goldfish-explorer/g, "egm-goldfish-explorer")
+  text = text.replace(/\ba egm-goldfish-explorer/g, "an egm-goldfish-explorer")
 
-  return insertAfterTitle(text.trimStart(), skillPreamble(root, skillDirectory)) + "\n"
+  return insertAfterTitle(text.trimStart(), skillPreamble(posixRoot, posixSkillDirectory)) + "\n"
 }
 
 function agentNote(root: string, id: string, role: string): string {
@@ -320,13 +539,14 @@ export function adaptAgentContent(
   root: string,
 ): string {
   const { body } = parseFrontmatter(raw)
-  const text = replacePaths(body, root, root)
+  const posixRoot = toPosix(root)
+  const text = replacePaths(body, posixRoot, posixRoot)
 
   return insertAfterTitle(
     text
       .replaceAll("your harness's subagent tool", "OpenCode's `task` tool")
       .trimStart(),
-    agentNote(root, spec.id, spec.role),
+    agentNote(posixRoot, spec.id, spec.role),
   ) + "\n"
 }
 

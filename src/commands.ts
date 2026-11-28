@@ -15,6 +15,11 @@ const COMMANDS: readonly CommandSpec[] = [
     description: "Turn a rough idea into a reviewed concepts brief with EGM Goldfish lenses.",
   },
   {
+    name: "egm-lite",
+    skill: "egm-lite",
+    description: "Run the lightweight EGM loop for small changes: critique, checklist, exec, Goldfish review.",
+  },
+  {
     name: "egm-draft",
     skill: "egm-draft",
     description: "Draft a design document section by section, with approval gates.",

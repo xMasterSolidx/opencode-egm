@@ -52,7 +52,7 @@ its execution model based on the size of the target codebase:
 2.  **Sequential Execution (Small Trees)**: If the target has 5 or fewer
     subdirectories, the Root Orchestrator crawls and documents them sequentially
     in post-order, avoiding multi-agent coordination and startup overhead.
-3.  **Unbounded Parallel Swarm (Medium/Large Trees)**: If the target has more
+3.  **Capped Parallel Swarm (Medium/Large Trees)**: If the target has more
     than 5 subdirectories, the Root Orchestrator partitions the tree and spawns
     parallel instances of the orchestrator agent itself (using the framework's
     `self` subagent type) as Sub-Orchestrators (one per sub-tree).
@@ -61,10 +61,11 @@ its execution model based on the size of the target codebase:
         `java/`), the Root Orchestrator partitions using adaptive depth,
         descending levels of the discovery map until it splits the directories
         into balanced subtree branches.
-    *   **Unbounded Spawning upon Approval**: The Root Orchestrator removes
-        artificial concurrency limits. If the directory count is large (> 5), it
-        asks for user approval to spawn the required number of
-        Sub-Orchestrators, and then spawns all of them in parallel.
+    *   **Capped Spawning upon Approval**: The Root Orchestrator spawns at most
+        5 Sub-Orchestrators, and each runs at most 5 scouts at a time. If the
+        directory count is large (> 5), it asks for user approval to spawn the
+        required number of Sub-Orchestrators, and then spawns all of them in
+        parallel.
     *   **Direct Swarm Writing & Formatting**: Sub-Orchestrators process their
         subtrees in parallel, write or modify `README.md` files directly in
         their assigned folders, and format them using `mdformat`.
@@ -98,7 +99,7 @@ its execution model based on the size of the target codebase:
 *   **Final Correctness Check**: Perform a final verification pass on all
     modified READMEs as a correctness check before concluding work.
 *   **Safe Scaling**: Handle deep/broad directory trees via dynamic user
-    warnings, incremental BFS scoping, sub-tree partitioning, and unbounded
+    warnings, incremental BFS scoping, sub-tree partitioning, and capped
     parallel execution upon user approval.
 
 ### 1.4 Non-Goals
@@ -123,7 +124,7 @@ its execution model based on the size of the target codebase:
     1.  The Root Orchestrator maps the tree incrementally.
     2.  If directory count <= 5, it processes them sequentially.
     3.  If directory count > 5, it partitions the tree adaptively, requests user
-        approval, and spawns unbounded parallel worker instances of the
+        approval, and spawns up to 5 parallel worker instances of the
         orchestrator agent itself (`self` Sub-Orchestrators).
     4.  Sub-Orchestrators process their sub-trees bottom-up, spawning a
         `goldfish-explorer` agent for each directory node.
@@ -155,7 +156,7 @@ graph TD
     *   Implemented as a single agent configuration.
     *   The **Root Instance** coordinates the pipeline: maps the tree
         incrementally, calculates count/depth, manages safety gates, manages
-        unbounded parallel worker spawning upon user approval, documents
+        capped parallel worker spawning upon user approval, documents
         remaining intermediate directories, compiles the final root README, and
         executes the final correctness check pass.
     *   The **Worker Instances (Sub-Orchestrators)** are spawned by the Root
@@ -277,8 +278,10 @@ selected, we enforce the following rules during directory discovery:
     in Phase A.
     *   *Source Code Files*: Defined as files containing executable code,
         schemas, and contracts (e.g., `.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`,
-        `.hpp`, `.rs`, `.go`, `.zig`, `.lean`, `.java`, `.kt`, `.scala`, `.cs`, `.fs`,
-        `.py`, `.rb`, `.php`, `.lua`, `.sh`, `.bash`, `.ts`, `.tsx`, `.js`,
+        `.hpp`, `.rs`, `.go`, `.zig`, `.lean`, `.f`, `.f90`, `.f95`, `.f03`,
+        `.f08`, `.hs`, `.java`, `.kt`, `.scala`, `.cs`, `.fs`, `.vb`, `.py`,
+        `.rb`, `.php`, `.lua`, `.sh`, `.bash`, `.ps1`, `.psm1`, `.psd1`, `.r`,
+        `.R`, `.ex`, `.exs`, `.ts`, `.tsx`, `.js`,
         `.jsx`, `.mjs`, `.cjs`, `.swift`, `.m`, `.dart`, `.sql`, `.proto`,
         `.graphql`, `.gql`, `.thrift`, `.prisma`, `.tf`, `.hcl`, `.cue`).
         Excludes build manifests, lockfiles, test fixtures, documentation, and
@@ -334,8 +337,8 @@ contracts.
 - [State mutations, network calls, disk access, locks, or external side effects]
 
 ## Verification
-- Build: `build //[package_path]...`
-- Test: `test //[package_path]...`
+- Build: `build //[package_path]/...`
+- Test: `test //[package_path]/...`
 ```
 
 #### 📄 Repository Root (Blueprint / Hay) README Template
@@ -362,7 +365,7 @@ Used for root directory nodes that coordinate child sub-trees.
 - [Shared resources, databases, or external integrations affected by this subsystem]
 
 ## System Verification
-- Run: `test //[system_path]...`
+- Run: `test //[system_path]/...`
 ```
 
 #### 📄 Intermediate Blueprint README Template
@@ -395,8 +398,9 @@ not the execution root).
 2.  **Safety Gate**: During the BFS loop, if the total running count of
     discovered directories exceeds **15**, the Root Orchestrator immediately
     pauses the discovery traversal and calls the `ask_question` tool to warn the
-    user of the large execution scope and require confirmation before proceeding
-    with further mapping or worker spawning.
+    user of the large execution scope, estimate the workers and scouts it
+    needs, and require confirmation before proceeding with further mapping or
+    worker spawning.
 3.  **Bottom-up Post-Pruning Pass**: Once the mapping traversal is complete (and
     approved), the Root Orchestrator walks the mapped tree bottom-up (from
     leaves to root). It filters out hidden, system, build-output, test-only, and
@@ -427,10 +431,11 @@ not the execution root).
         *   It spawns a parallel worker (Sub-Orchestrator) for each partition
             subtree, passing parameters `is_worker: true` and `sub_tree_root:
             <path>` to the `self` subagent invocation.
-    *   **Unbounded Spawning upon Approval**: The Root Orchestrator removes
-        artificial concurrency limits. If the directory count is large (> 5), it
-        asks for user approval to spawn the required number of
-        Sub-Orchestrators, and then spawns all of them in parallel.
+    *   **Capped Spawning upon Approval**: The Root Orchestrator spawns at most
+        5 Sub-Orchestrators, and each runs at most 5 scouts at a time. If the
+        directory count is large (> 5), it asks for user approval to spawn the
+        required number of Sub-Orchestrators, and then spawns all of them in
+        parallel.
 6.  **Conditional Branching Control**: The `egm-bootstrap` skill
     configuration (`SKILL.md`) checks these parameters at start:
     *   If `is_worker` is false/unset: Executes the Root Orchestrator role (runs
@@ -723,9 +728,11 @@ All changes will be housed within the open-source repository structure:
     perform all status tracking, check-pointing, and log writing in independent,
     worker-specific directories using their unique `conversationId` under the
     application data directory (e.g.
-    `<appDataDir>/brain/<conversation_id>/scratch/`). They must not write any
+    `<appDataDir>/brain/<conversation_id>/scratch/`), or in private
+    `mktemp -d` directories on other hosts. They must not write any
     temporary files inside the source repository workspace, leaving the
-    source tree unmodified.
+    source tree unmodified, and never use a fixed, shared path. If neither
+    directory is available, they skip these files.
 *   **Antigravity Framework**: Antigravity is the agent SDK ecosystem and
     runtime framework for autonomous coding assistants.
 *   **Token Optimization**: Goldfish scouts are read-only, ephemeral, and only
@@ -743,14 +750,16 @@ All changes will be housed within the open-source repository structure:
 ### 5.3 Risks & Mitigations
 
 *   **LLM Rate Limits**: Partitioning a broad repository tree could trigger too
-    many concurrent API calls. This is mitigated by requiring explicit user
-    approval before spawning unbounded parallel workers.
+    many concurrent API calls. This is mitigated by capping workers at 5,
+    capping each worker's parallel scouts at 5, and requiring explicit user
+    approval on large trees.
 *   **VCS Database Locks**: Mitigated by prohibiting workers and scouts from
     executing any VCS tracking/commit commands (`jj`/`g4`), deferring operations
     to EGM session completion.
 *   **State Collision on Shared Workspace**: Mitigated by storing execution
-    checkpoints in worker-specific scratchpad directories under `<appDataDir>`,
-    avoiding modifications to the workspace.
+    checkpoints in worker-specific scratchpad directories under `<appDataDir>`
+    (or private `mktemp -d` directories on other hosts), avoiding modifications
+    to the workspace. If neither is available, workers skip these files.
 *   **Worker failures leaving partial files**: Handled as an incremental
     progress feature. The Correction & Modification Policy preserves partial
     progress and corrects existing files on subsequent runs, allowing developers
@@ -780,7 +789,7 @@ Automated integration test suites in `skills/egm-bootstrap/test_scenarios.yaml` 
 *   `bootstrap_small_tree`: Verifies sequential execution for a tree with <= 5
     directories, ensuring it generates conforming Peanut and Hay READMEs,
     formats them, and runs a final correctness check pass.
-*   `bootstrap_parallel_tree`: Verifies unbounded parallel worker spawning upon
+*   `bootstrap_parallel_tree`: Verifies capped parallel worker spawning upon
     user approval, child context propagation, direct filesystem
     writing/modifying, formatting, and final correctness verification.
 *   `bootstrap_safety_gate`: Verifies the warning gate triggers when the mapped
