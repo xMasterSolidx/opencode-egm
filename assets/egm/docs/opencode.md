@@ -28,7 +28,7 @@ EGM:
 | EGM reference | OpenCode tool |
 | --- | --- |
 | `ask_question` | `question` |
-| `invoke_subagent` / `Agent` / `spawn_agent` | `task` |
+| `invoke_subagent` / `Agent` / `spawn_agent` | `task`, or the `egm_reviewer` tool for Goldfish reviewers |
 | `Skill` | load the skill's `SKILL.md` (attached by commands) |
 | filesystem tools | `read`, `glob`, `write`, `edit`, `bash` |
 

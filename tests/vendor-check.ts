@@ -57,6 +57,36 @@ const reviewerPerms = permissionsFor("reviewer", root)
   assert.ok(external.length >= 2, "reviewer must scope external_directory")
 }
 
+// egm_reviewer must resolve the persona from the EGM envelope, because the
+// `Persona:` line is an absolute path to a markdown file, not an agent id.
+const { resolvePersona } = await import("../src/reviewer.ts")
+{
+  const cases: Array<[string, string | undefined, string | undefined]> = [
+    ["Persona: C:/x/agents/design_critic.md", undefined, "egm-design"],
+    ["Persona: C:/x/agents/zoom_out.md", undefined, "egm-zoom-out"],
+    ["Persona: C:/x/agents/implementation_readiness.md", undefined, "egm-implementation-readiness"],
+    ["Persona: C:/x/agents/inventive_catalyst.md", undefined, "egm-inventive-catalyst"],
+    ["Persona: C:/x/agents/goldfish_explorer.md", undefined, "egm-goldfish-explorer"],
+    ["Persona: C:/x/agents/egm-style.md", undefined, "egm-style"],
+    ["no envelope", "design", "egm-design"],
+    ["no envelope", "implementation_readiness", "egm-implementation-readiness"],
+    ["no envelope and no explicit persona", undefined, undefined],
+  ]
+  for (const [prompt, explicit, expected] of cases) {
+    assert.equal(
+      resolvePersona(prompt, explicit),
+      expected,
+      `resolvePersona(${JSON.stringify(prompt)}, ${JSON.stringify(explicit)})`,
+    )
+  }
+  for (const persona of ["egm-design", "egm-zoom-out"]) {
+    assert.ok(
+      AGENTS.some((agent) => agent.id === persona),
+      `resolved persona ${persona} must be a registered agent`,
+    )
+  }
+}
+
 const lite = contents.get("egm-lite") ?? ""
 for (const phase of ["checklist", "exec", "review", "goldfish"]) {
   assert.ok(lite.includes(phase), `egm-lite missing phase command: ${phase}`)

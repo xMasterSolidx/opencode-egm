@@ -3,6 +3,7 @@ import { Plugin } from "@opencode/plugin"
 import { AGENTS, SKILLS, findEgmRoot } from "./assets.ts"
 import { registerAgents } from "./agents.ts"
 import { registerCommands, registeredCommandNames } from "./commands.ts"
+import { registerReviewerTool } from "./reviewer.ts"
 import { registerSkills } from "./skills.ts"
 
 export default Plugin.define({
@@ -22,8 +23,10 @@ export default Plugin.define({
       registerCommands(editor, ctx, root)
     })
 
+    registerReviewerTool(ctx, AGENTS.map((agent) => agent.id))
+
     console.log(
-      `[opencode-egm] registered ${SKILLS.length} EGM skills, ${AGENTS.length} personas, and ${registeredCommandNames().length} commands.`,
+      `[opencode-egm] registered ${SKILLS.length} EGM skills, ${AGENTS.length} personas, ${registeredCommandNames().length} commands and egm_reviewer.`,
     )
   },
 })

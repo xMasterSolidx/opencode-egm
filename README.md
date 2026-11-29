@@ -29,6 +29,40 @@ This is **not** an officially supported Google product.
 A full review spawns several subagents. Use a capable model and allow a few
 minutes.
 
+## The `egm_reviewer` tool
+
+The plugin registers an `egm_reviewer` tool, the same one project instructions
+written for the DeepSeek Harness adapter (`egm-dsh`) expect:
+
+| Parameter | Required | What it is |
+| --- | --- | --- |
+| `description` | yes | Short label, e.g. the persona and the document under review |
+| `prompt` | yes | The full EGM envelope plus every path the child must read |
+| `persona` | no | Overrides the persona derived from the `Persona:` line |
+
+The child session starts with **no conversation history** and runs as a
+read-only persona: `read`, `glob` and `list` only. `write`, `edit`, `bash`,
+`grep`, user questions and delegation are denied by the host, not by
+instruction. `grep` is denied on purpose, because it does not honour the `read`
+rules and could expose `.env` files.
+
+Reviewers are **single-use**: every call creates a fresh session and nothing is
+ever resumed.
+
+If the `Persona:` line points to a file the plugin does not know, the call fails
+loudly instead of silently running as the caller. To route the envelope, write:
+
+```text
+Persona: C:/Users/<you>/.config/opencode/plugins/opencode-egm/assets/egm/agents/design_critic.md
+Mode: REVIEW
+ProjectRoot: C:/path/to/project
+TargetFile: C:/path/to/project/docs/design_draft.md
+SemanticTarget: full file
+LineRange: full file
+TargetStandard: <none | absolute path to a standard>
+GoldfishContext: [<paths the reviewer reads before judging>]
+```
+
 ## Install
 
 ```sh
