@@ -34,6 +34,47 @@ for (const spec of SKILLS) {
   if (content.includes("docs/harnesses.md")) problems.push(`${spec.id}: harnesses link left`)
 }
 
+// Per-skill gate report, so a regression names the skill that regressed instead
+// of only failing one global assertion. The upstream text is written for hosts
+// that may lack a structured question tool, so a surviving plain-chat *fallback*
+// is a defect in this adapter's rewriting.
+//
+// The adapter's own preamble mentions plain chat once, as a prohibition ("never
+// ask a gate in plain chat"), which is correct and must not be counted.
+const PREAMBLE_PROHIBITION = /ask a gate in plain chat and stop/iu
+
+function countPlainChatFallbacks(text: string): number {
+  const withoutPreamble = text.replace(PREAMBLE_PROHIBITION, "")
+  return (withoutPreamble.match(/plain\s+chat/giu) ?? []).length
+}
+
+{
+  const rows: Array<{ skill: string; before: number; after: number }> = []
+  for (const spec of SKILLS) {
+    const skill = loadSkill(root, spec)
+    const before = countPlainChatFallbacks(skill.body)
+    const after = countPlainChatFallbacks(contents.get(spec.id) ?? "")
+    rows.push({ skill: spec.id, before, after })
+    if (after > 0) {
+      problems.push(`${spec.id}: ${after} plain-chat gate(s) survived adaptation`)
+    }
+  }
+
+  // A skill whose upstream text carries gates must actually lose them. If the
+  // upstream rewrites its wording this count drops to zero, and the rewriting
+  // step needs revisiting instead of silently doing nothing.
+  const gatedSkills = rows.filter((row) => row.before > 0)
+  if (gatedSkills.length === 0) {
+    problems.push("no upstream skill mentions plain chat: the gate rewriting may be dead code")
+  }
+
+  if (process.env.EGM_VERBOSE === "1") {
+    for (const row of rows) {
+      console.log(`gates ${row.skill.padEnd(20)} ${row.before} -> ${row.after}`)
+    }
+  }
+}
+
 for (const spec of AGENTS) {
   const persona = loadAgent(root, spec)
   const content = adaptAgentContent(spec, persona.body, root)
