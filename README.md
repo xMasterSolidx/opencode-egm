@@ -46,6 +46,23 @@ read-only persona: `read`, `glob` and `list` only. `write`, `edit`, `bash`,
 instruction. `grep` is denied on purpose, because it does not honour the `read`
 rules and could expose `.env` files.
 
+Verified, not assumed: a reviewer asked to write a file, run `echo` and search
+with `grep` was refused all three, and no file appeared on disk.
+
+**How this differs from the DeepSeek Harness adapter.** `egm-dsh` mounts an
+`egm-reviewer` agent preset plus a tool guard, so it also covers tools that a
+future composition might register. OpenCode has no such mount, so isolation here
+comes from the persona's permissions: `*` deny with an explicit allow list. That
+is equivalent for the tools that exist today, and it is a narrower guarantee:
+a tool registered later is not automatically hidden. When the two disagree, the
+permission list wins because it is what the host enforces.
+
+**This tool does not add isolation over `task`.** A `task` call with
+`subagent_type: "egm-design"` already starts the same read-only child. What
+`egm_reviewer` adds is the `egm-dsh` envelope contract, loud failures on unknown
+personas and empty reports, and a transportable shape for project instructions
+that already name it.
+
 Reviewers are **single-use**: every call creates a fresh session and nothing is
 ever resumed.
 
