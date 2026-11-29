@@ -496,8 +496,9 @@ function agentNote(root: string, id: string, role: string): string {
   const lines = [
     "> **OpenCode V2 adapter (`opencode-egm`).** Bundle root: `" + root + "`.",
     "> You are the `" + id + "` subagent. You run in a fresh child session with no",
-    "> parent conversation history. Use absolute paths. `read`, `grep`, and `glob`",
-    "> are available.",
+    "> parent conversation history. Use absolute paths. `read` and `glob` are",
+    "> available. `grep` is denied on purpose: it does not honour the `read` rules",
+    "> and could expose `.env` files, so use `read` to inspect files.",
   ]
 
   if (role === "reviewer") {
@@ -519,7 +520,7 @@ function agentNote(root: string, id: string, role: string): string {
     lines.push(
       "> You CAN spawn scouts: this agent has `subagent` permission for EGM",
       "> personas. Use `task` with `subagent_type: \"egm-goldfish-explorer\"` for",
-      "> scouts, plus `read`, `grep`, `glob`, `write`, `edit`, and `bash`.",
+      "> scouts, plus `read`, `glob`, `write`, `edit`, and `bash`.",
       "> Keep writes limited to documentation files. Do not commit to version",
       "> control or modify source code.",
     )

@@ -30,7 +30,7 @@ EGM:
 | `ask_question` | `question` |
 | `invoke_subagent` / `Agent` / `spawn_agent` | `task` |
 | `Skill` | load the skill's `SKILL.md` (attached by commands) |
-| filesystem tools | `read`, `grep`, `glob`, `write`, `edit`, `bash` |
+| filesystem tools | `read`, `glob`, `write`, `edit`, `bash` |
 
 Skills are attached to `/egm-*` commands automatically. If a skill is not attached
 for any reason, read its `SKILL.md` at the absolute path under the bundle root.

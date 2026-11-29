@@ -11,9 +11,21 @@ type Permission = {
   effect: "allow" | "deny" | "ask"
 }
 
+/**
+ * Tools a Goldfish reviewer may use.
+ *
+ * `grep` is deliberately absent and explicitly denied: it does not honour the
+ * `read` rules, so it could expose `.env` files the read rules exclude. This
+ * mirrors the upstream OpenCode adapter (`adapters/opencode/install.py`,
+ * `REVIEWERS`), which denies `grep` for the same reason.
+ */
 const READ_TOOLS: readonly Permission[] = [
   { action: "read", resource: "*", effect: "allow" },
-  { action: "grep", resource: "*", effect: "allow" },
+  // Later rules win, so the deny below must come after the read allow.
+  { action: "read", resource: "*.env", effect: "deny" },
+  { action: "read", resource: "*.env.*", effect: "deny" },
+  { action: "read", resource: "*.env.example", effect: "allow" },
+  { action: "grep", resource: "*", effect: "deny" },
   { action: "glob", resource: "*", effect: "allow" },
   { action: "list", resource: "*", effect: "allow" },
 ]
@@ -32,7 +44,7 @@ const NESTABLE_AGENTS = [
   "egm-goldfish-explorer",
 ]
 
-function permissionsFor(role: AgentSpec["role"]): Permission[] {
+export function permissionsFor(role: AgentSpec["role"], root: string): Permission[] {
   const rules: Permission[] = [{ action: "*", resource: "*", effect: "deny" }, ...READ_TOOLS]
 
   if (role === "synthesizer" || role === "bootstrap") {
@@ -58,6 +70,12 @@ function permissionsFor(role: AgentSpec["role"]): Permission[] {
     )
   }
 
+  if (role === "reviewer" || role === "explorer") {
+    // Keep reviewer reads inside the bundle and the workspace, as upstream does.
+    rules.push({ action: "external_directory", resource: "*", effect: "deny" })
+    rules.push({ action: "external_directory", resource: root + "/**", effect: "allow" })
+  }
+
   return rules
 }
 
@@ -72,7 +90,7 @@ export function registerAgents(editor: AgentEditor, root: string): void {
       draft.system = system
       draft.mode = "subagent"
       draft.hidden = false
-      draft.permissions = permissionsFor(spec.role)
+      draft.permissions = permissionsFor(spec.role, root.replaceAll("\\", "/"))
     })
   }
 }

@@ -44,6 +44,19 @@ for (const spec of AGENTS) {
   if (content.includes("harness's subagent tool")) problems.push(`${spec.id}: persona harness wording left`)
 }
 
+// Reviewer isolation must match the upstream OpenCode adapter: grep is denied
+// because it bypasses the read rules, and .env reads are excluded.
+const { permissionsFor } = await import("../src/agents.ts")
+const reviewerPerms = permissionsFor("reviewer", root)
+{
+  const grepRule = reviewerPerms.find((r) => r.action === "grep" && r.resource === "*")
+  assert.equal(grepRule?.effect, "deny", "reviewer must deny grep (bypasses read rules)")
+  const envRule = reviewerPerms.find((r) => r.action === "read" && r.resource === "*.env")
+  assert.equal(envRule?.effect, "deny", "reviewer must deny .env reads")
+  const external = reviewerPerms.filter((r) => r.action === "external_directory")
+  assert.ok(external.length >= 2, "reviewer must scope external_directory")
+}
+
 const lite = contents.get("egm-lite") ?? ""
 for (const phase of ["checklist", "exec", "review", "goldfish"]) {
   assert.ok(lite.includes(phase), `egm-lite missing phase command: ${phase}`)
