@@ -8,7 +8,7 @@ as one self-contained plugin.
 This repository is a fork of
 [AzadKshitij/opencode-egm](https://github.com/AzadKshitij/opencode-egm). The
 adapter code is the original author's work; this fork re-syncs the vendored EGM
-content to upstream `4693375` (`2026-11-26`), adds `egm-lite` and the
+content to upstream `70406c4` (`2026-11-17`), adds `egm-lite` and the
 `egm-inventive-catalyst` persona, and fixes several text-adaptation bugs that
 left upstream host-specific wording in the registered skills.
 
