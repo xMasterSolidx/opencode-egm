@@ -243,11 +243,18 @@ export function registerReviewerTool(
         }
 
         // Wait for the assistant to produce a meaningful response.
-        // We poll until we get an assistant message with actual content, or timeout.
-        let report = ""
-        const startTime = Date.now()
-        while (Date.now() - startTime < REVIEWER_TIMEOUT_MS) {
-          let messages: unknown[]
+        // Strategy for large projects (>30 min review time):
+        // 1. First, detect when the assistant finishes (says "completed") - no timeout, let it take as long as needed
+        // 2. After "completed", wait up to 600s for the actual review content
+        // 3. This ensures large codebases can be fully analyzed before timeout starts
+        const postCompletionTimeout = 600_000 // 10 minutes to get final report after "completado"
+        const pollInterval = 1000 // 1 second between polls (less overhead)
+        let assistantFinished = false
+        let completionTime = Date.now()
+        let finalReport = ""
+        let messages: unknown[] = []
+        
+        while (true) {
           try {
             messages = await context.session.context({ sessionID })
           } catch (err: unknown) {
@@ -259,24 +266,49 @@ export function registerReviewerTool(
             }
           }
 
+          // Check if any assistant message exists
           const candidate = assistantText(messages)
-          if (candidate !== "") {
-            report = candidate
+          if (assistantFinished && candidate !== "") {
+            // We already saw "completed" and now have actual content
+            finalReport = candidate
             break
           }
 
-          // Check if the session is actually completed/finished
-          const lastMessage = messages[messages.length - 1] as { type?: string } | undefined
-          if (lastMessage?.type === "system" && /finish|completed|done/i.test(String(lastMessage))) {
-            // Session finished but no valid assistant message
-            break
+          // Check if we've exceeded post-completion timeout
+          if (assistantFinished && Date.now() - completionTime > postCompletionTimeout) {
+            return {
+              content: `egm_reviewer error: reviewer ${sessionID} timed out waiting for review content after completion signal.`,
+              ok: false,
+              metadata: { persona, sessionID, error: "timeout_after_completion" },
+            }
+          }
+
+          // Check if the session is finished (assistant said "completado")
+          const lastMessage = messages[messages.length - 1] as { type?: string; content?: unknown } | undefined
+          if (lastMessage?.type === "assistant") {
+            const textContent = lastMessage.content
+            const textStr = String(textContent)
+            // Check if this is a completion message (but not the actual review)
+            if (/completado|completed|finish|done/i.test(textStr) && candidate === "") {
+              assistantFinished = true
+              completionTime = Date.now() // Mark when completion was signaled
+            }
           }
 
           // Brief pause before polling again
-          await new Promise((resolve) => setTimeout(resolve, 500))
+          await new Promise((resolve) => setTimeout(resolve, pollInterval))
         }
 
-        if (report === "") {
+        // If assistant never finished, report the issue
+        if (!assistantFinished) {
+          return {
+            content: `egm_reviewer error: reviewer ${sessionID} timed out waiting for completion signal.`,
+            ok: false,
+            metadata: { persona, sessionID, error: "timeout_no_completion" },
+          }
+        }
+
+        if (finalReport === "") {
           return {
             content: `egm_reviewer error: reviewer ${sessionID} finished without an assistant message. An empty review is not a clean review; start a fresh reviewer.`,
             ok: false,
@@ -285,9 +317,9 @@ export function registerReviewerTool(
         }
 
         return {
-          content: report,
+          content: finalReport,
           ok: true,
-          metadata: { persona, sessionID, reportLength: report.length },
+          metadata: { persona, sessionID, reportLength: finalReport.length },
         }
       },
     })
