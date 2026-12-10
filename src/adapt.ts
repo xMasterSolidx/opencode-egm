@@ -142,6 +142,9 @@ function replacePaths(text: string, root: string, skillDirectory: string): strin
   result = result.replaceAll("../../docs/harnesses.md", base + "/docs/opencode.md")
   result = result.replaceAll("../../resources/", base + "/resources/")
   result = result.replaceAll("../../agents/", base + "/agents/")
+  // Replace markdown links to sibling skills: [text](../egm-xxx/SKILL.md)
+  result = result.replace(/\[([^\]]+)\]\(\.\.\/egm-([a-z0-9-]+)\/SKILL\.md\)/g, "[$1](" + base + "/skills/egm-$2/SKILL.md)")
+  // Also handle bare relative paths (for text that isn't a link)
   result = result.replace(/\.\.\/egm-([a-z0-9-]+)\/SKILL\.md/g, base + "/skills/egm-$1/SKILL.md")
 
   // The Claude placeholder resolves to the bundle root. Run it after the
@@ -160,6 +163,12 @@ function replacePaths(text: string, root: string, skillDirectory: string): strin
   result = result.replace(/(?<![\w/.\-])agents\//g, base + "/agents/")
   result = result.replace(/(?<![\w/.\-])resources\//g, base + "/resources/")
   result = result.replace(/\[harnesses\.md\]/g, "[OpenCode integration]")
+
+  // Replace agent path references in backticks, parens, or quotes.
+  // Pattern: `agents/<name>.md` or (agents/<name>.md) or `agents/<name>.md`
+  result = result.replace(/`agents\/([a-z_-]+\.md)`/g, "`" + base + "/agents/$1`")
+  result = result.replace(/\(agents\/([a-z_-]+\.md)\)/g, "(" + base + "/agents/$1)")
+  result = result.replace(/`agents\/([a-z_-]+)`/g, "`" + base + "/agents/$1.md`")
   result = result.replace(/\(references\//g, "(" + skillDir + "/references/")
   result = result.replace(/`references\//g, "`" + skillDir + "/references/")
 

@@ -76,6 +76,36 @@ Write each stage's report via your file-writing tool and notify the user in chat
 
 On direct dispatch, map standard shortnames to `resources/document_standards/<name>.md` (passing absolute paths when `<plugin-root>` was resolved); retry a failed reviewer once, else record `Failed Reviewers` (`<name>: not run`).
 
+### Skill Invocation Reference
+
+When invoking skills via `task`, pass these parameters:
+
+**For `egm-review-loop`:**
+```
+task({
+  skills: [{ id: "egm-review-loop" }],
+  inputs: {
+    TargetFile: "<absolute or relative path>",
+    SemanticTarget: "full file" or "<header description>",
+    Reviewers: ["egm-design", "egm-structural", "egm-style"],
+    Standards: { "egm-design": "feature-spec-standard", "egm-structural": "feature-spec-standard" },
+    GoldfishContext: ["<list of files/URLs>"]
+  }
+})
+```
+
+**For `egm-resolve`:**
+```
+task({
+  skills: [{ id: "egm-resolve" }],
+  inputs: {
+    TargetFile: "<absolute or relative path>",
+    LineRange: "1..N" or "full file",
+    FindingsList: [{ reviewer, severity, scope, description, rationale, suggestion, justification, proposed_edit }]
+  }
+})
+```
+
 ### Subflow: Uninterrupted Full Flow
 
 1. Execute Stages 5 -> 6 -> 7 -> 8 -> 9 in sequence without interactive checkpoint pauses, writing each individual stage report file.
@@ -99,3 +129,4 @@ Conclude each stage (unless `uninterrupted`) by notifying the user of the report
 * **Resolution Semantics (Option 1 in Stages 7 & 9)**: Run [egm-resolve](../egm-resolve/SKILL.md) in-thread on `FeatureRange` (`critic_report.md` or `goldfish_review_report.md`) or `DetailedRange` (`implementation_readiness_report.md` or `goldfish_review_report.md`) to classify findings (`PROPOSE FIX`, `CONTEST`, `ESCALATE`, `DECLINE`), write `goldfish_review_report.md`, apply approved edits to `TargetFile`, re-read `TargetFile` for shifted line bounds, then advance to Stage 8 (Stage 7) or conclude the review session (Stage 9), or re-run the current stage (**max 1 re-audit**).
 * **Pause & Resume (Manual Doc Updates)**: Confirm in chat that review is paused for manual edits and yield immediately. When edits are done, re-read `TargetFile` for line shifts, apply Step 1.3 to newly added links if Step 1.3 has run, and re-run the current stage (**max 1 re-audit per stage**; on a second manual-update request, note the cap is reached, record residual findings as accepted trade-offs, auto-bind Option 0, and advance).
 * **Graceful Halt (`Pause Review`)**: Halt immediately with zero tools, keeping all report files.
+
