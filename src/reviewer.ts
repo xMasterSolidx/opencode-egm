@@ -85,6 +85,24 @@ const INPUT_SCHEMA = {
   required: ["description", "prompt"],
 } as const
 
+/** Default timeout in milliseconds for reviewer sessions. */
+const REVIEWER_TIMEOUT_MS = 120_000
+
+/** Result type returned by the reviewer tool. */
+export interface ReviewerResult {
+  /** The review report content, or an error message when the review failed. */
+  content: string
+  /** Whether the review completed successfully. */
+  ok: boolean
+  /** Metadata about the reviewer session. */
+  metadata?: {
+    persona: string
+    sessionID: string
+    reportLength?: number
+    error?: string
+  }
+}
+
 /**
  * Resolve which registered persona agent should run a review.
  *
@@ -142,23 +160,33 @@ export function registerReviewerTool(
       name: "egm_reviewer",
       description: DESCRIPTION,
       input: INPUT_SCHEMA as never,
-      async execute(input: { description: string; prompt: string; persona?: string }) {
+      async execute(input: { description: string; prompt: string; persona?: string }): Promise<ReviewerResult> {
         const prompt = typeof input?.prompt === "string" ? input.prompt.trim() : ""
         if (prompt === "") {
-          throw new Error("egm_reviewer requires a non-empty prompt")
+          return {
+            content: "egm_reviewer error: requires a non-empty prompt",
+            ok: false,
+            metadata: { persona: input.persona ?? "unknown", sessionID: "none", error: "empty_prompt" },
+          }
         }
 
         const persona = resolvePersona(prompt, input.persona)
         if (persona === undefined) {
-          throw new Error(
-            "egm_reviewer could not determine the persona: add a `Persona: <absolute path>` line " +
-              "to the prompt or pass `persona` explicitly.",
-          )
+          return {
+            content:
+              "egm_reviewer error: could not determine persona. Add a `Persona: <absolute path>` line " +
+              "to the prompt or pass `persona` explicitly. Valid personas: " +
+              knownPersonas.join(", "),
+            ok: false,
+            metadata: { persona: "unknown", sessionID: "none", error: "unknown_persona" },
+          }
         }
         if (!knownPersonas.includes(persona)) {
-          throw new Error(
-            `egm_reviewer: unknown persona "${persona}". Known personas: ${knownPersonas.join(", ")}.`,
-          )
+          return {
+            content: `egm_reviewer error: unknown persona "${persona}". Known personas: ${knownPersonas.join(", ")}.`,
+            ok: false,
+            metadata: { persona, sessionID: "none", error: "persona_not_registered" },
+          }
         }
 
         const label =
@@ -169,31 +197,79 @@ export function registerReviewerTool(
         // A fresh session per call. The agent pins the read-only permissions, and
         // because it is never reused, a reviewer cannot drag one document version
         // into the next.
-        const session = await context.session.create({
-          title: label,
-          agent: persona,
-        })
+        let sessionID: string | undefined
+        try {
+          const session = await context.session.create({
+            title: label,
+            agent: persona,
+          })
 
-        const sessionID = (session as { id?: string }).id
-        if (typeof sessionID !== "string") {
-          throw new Error("egm_reviewer: the host did not return a session id for the reviewer")
+          const id = (session as { id?: string }).id
+          if (typeof id !== "string") {
+            return {
+              content: "egm_reviewer error: the host did not return a session id for the reviewer",
+              ok: false,
+              metadata: { persona, sessionID: "none", error: "no_session_id" },
+            }
+          }
+          sessionID = id
+
+          await context.session.prompt({ sessionID, text: prompt })
+
+          // Apply a timeout to prevent the tool from hanging indefinitely.
+          await Promise.race([
+            context.session.wait({ sessionID }),
+            new Promise<never>((_, reject) => {
+              setTimeout(
+                () => reject(new Error(`egm_reviewer: session ${sessionID} timed out after ${REVIEWER_TIMEOUT_MS}ms`)),
+                REVIEWER_TIMEOUT_MS,
+              )
+            }),
+          ])
+        } catch (err: unknown) {
+          const error = err instanceof Error ? err : new Error(String(err))
+          return {
+            content: `egm_reviewer error: session failed - ${error.message}`,
+            ok: false,
+            metadata: { persona, sessionID: sessionID ?? "none", error: error.message },
+          }
         }
 
-        await context.session.prompt({ sessionID, text: prompt })
-        await context.session.wait({ sessionID })
+        // At this point sessionID is guaranteed to be defined (no error after assignment)
+        if (sessionID === undefined) {
+          return {
+            content: "egm_reviewer error: internal state error - sessionID not assigned",
+            ok: false,
+            metadata: { persona, sessionID: "none", error: "internal_state_error" },
+          }
+        }
 
-        const messages = await context.session.context({ sessionID })
+        // Try to get the assistant's output; if anything goes wrong, return a clear error.
+        let messages: unknown[]
+        try {
+          messages = await context.session.context({ sessionID })
+        } catch (err: unknown) {
+          const error = err instanceof Error ? err : new Error(String(err))
+          return {
+            content: `egm_reviewer error: could not retrieve session context - ${error.message}`,
+            ok: false,
+            metadata: { persona, sessionID, error: error.message },
+          }
+        }
+
         const report = assistantText(messages)
         if (report === "") {
-          throw new Error(
-            `egm_reviewer: reviewer ${sessionID} finished without an assistant message. ` +
-              "An empty review is not a clean review; start a fresh reviewer.",
-          )
+          return {
+            content: `egm_reviewer error: reviewer ${sessionID} finished without an assistant message. An empty review is not a clean review; start a fresh reviewer.`,
+            ok: false,
+            metadata: { persona, sessionID, error: "empty_report" },
+          }
         }
 
         return {
           content: report,
-          metadata: { persona, sessionID },
+          ok: true,
+          metadata: { persona, sessionID, reportLength: report.length },
         }
       },
     })
