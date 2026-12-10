@@ -129,7 +129,11 @@ export function resolvePersona(prompt: string, explicit?: string): string | unde
   return PERSONA_ALIASES[stem] ?? (stem.startsWith("egm-") ? stem : `egm-${stem.replaceAll("_", "-")}`)
 }
 
-/** Collect the assistant text of a finished child session. */
+/** Collect the assistant text of a finished child session.
+ * 
+ * Returns an empty string if the session was interrupted or the assistant
+ * did not produce a meaningful response (e.g., "aborted", "interrupted").
+ */
 function assistantText(messages: readonly unknown[]): string {
   const parts: string[] = []
   for (const raw of messages) {
@@ -137,7 +141,12 @@ function assistantText(messages: readonly unknown[]): string {
     if (message.type !== "assistant" || message.content === undefined) continue
     for (const block of message.content) {
       if (block.type === "text" && typeof block.text === "string" && block.text.trim() !== "") {
-        parts.push(block.text)
+        const text = block.text.trim()
+        // Exclude interruption messages that indicate the session was cut short
+        const isInterrupted = /(aborted|interrupted|timed out)/iu.test(text)
+        if (!isInterrupted) {
+          parts.push(block.text)
+        }
       }
     }
   }
