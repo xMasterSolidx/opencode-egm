@@ -85,8 +85,8 @@ const INPUT_SCHEMA = {
   required: ["description", "prompt"],
 } as const
 
-/** Default timeout in milliseconds for reviewer sessions. */
-const REVIEWER_TIMEOUT_MS = 120_000
+/** Default timeout in milliseconds for reviewer sessions (increased for large projects). */
+const REVIEWER_TIMEOUT_MS = 600_000
 
 /** Result type returned by the reviewer tool. */
 export interface ReviewerResult {
