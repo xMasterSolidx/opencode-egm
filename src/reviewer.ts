@@ -200,8 +200,8 @@ export function registerReviewerTool(
 
         const label =
           typeof input.description === "string" && input.description.trim() !== ""
-            ? input.description.trim()
-            : "EGM Goldfish reviewer"
+          ? input.description.trim()
+          : "EGM Goldfish reviewer"
 
         // A fresh session per call. The agent pins the read-only permissions, and
         // because it is never reused, a reviewer cannot drag one document version
@@ -224,17 +224,6 @@ export function registerReviewerTool(
           sessionID = id
 
           await context.session.prompt({ sessionID, text: prompt })
-
-          // Apply a timeout to prevent the tool from hanging indefinitely.
-          await Promise.race([
-            context.session.wait({ sessionID }),
-            new Promise<never>((_, reject) => {
-              setTimeout(
-                () => reject(new Error(`egm_reviewer: session ${sessionID} timed out after ${REVIEWER_TIMEOUT_MS}ms`)),
-                REVIEWER_TIMEOUT_MS,
-              )
-            }),
-          ])
         } catch (err: unknown) {
           const error = err instanceof Error ? err : new Error(String(err))
           return {
@@ -253,20 +242,40 @@ export function registerReviewerTool(
           }
         }
 
-        // Try to get the assistant's output; if anything goes wrong, return a clear error.
-        let messages: unknown[]
-        try {
-          messages = await context.session.context({ sessionID })
-        } catch (err: unknown) {
-          const error = err instanceof Error ? err : new Error(String(err))
-          return {
-            content: `egm_reviewer error: could not retrieve session context - ${error.message}`,
-            ok: false,
-            metadata: { persona, sessionID, error: error.message },
+        // Wait for the assistant to produce a meaningful response.
+        // We poll until we get an assistant message with actual content, or timeout.
+        let report = ""
+        const startTime = Date.now()
+        while (Date.now() - startTime < REVIEWER_TIMEOUT_MS) {
+          let messages: unknown[]
+          try {
+            messages = await context.session.context({ sessionID })
+          } catch (err: unknown) {
+            const error = err instanceof Error ? err : new Error(String(err))
+            return {
+              content: `egm_reviewer error: could not retrieve session context - ${error.message}`,
+              ok: false,
+              metadata: { persona, sessionID, error: error.message },
+            }
           }
+
+          const candidate = assistantText(messages)
+          if (candidate !== "") {
+            report = candidate
+            break
+          }
+
+          // Check if the session is actually completed/finished
+          const lastMessage = messages[messages.length - 1] as { type?: string } | undefined
+          if (lastMessage?.type === "system" && /finish|completed|done/i.test(String(lastMessage))) {
+            // Session finished but no valid assistant message
+            break
+          }
+
+          // Brief pause before polling again
+          await new Promise((resolve) => setTimeout(resolve, 500))
         }
 
-        const report = assistantText(messages)
         if (report === "") {
           return {
             content: `egm_reviewer error: reviewer ${sessionID} finished without an assistant message. An empty review is not a clean review; start a fresh reviewer.`,
