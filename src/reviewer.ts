@@ -244,17 +244,19 @@ export function registerReviewerTool(
 
         // Wait for the assistant to produce a meaningful response.
         // Strategy for large projects (>30 min review time):
-        // 1. First, detect when the assistant finishes (says "completed") - no timeout, let it take as long as needed
+        // 1. First, detect when the assistant finishes (says "completed") - use long timeout
         // 2. After "completed", wait up to 600s for the actual review content
         // 3. This ensures large codebases can be fully analyzed before timeout starts
+        const initialTimeout = 20 * 60 * 1000 // 20 minutes to allow agent to process large codebases
         const postCompletionTimeout = 600_000 // 10 minutes to get final report after "completado"
         const pollInterval = 1000 // 1 second between polls (less overhead)
+        const startTime = Date.now()
         let assistantFinished = false
-        let completionTime = Date.now()
+        let completionTime = startTime
         let finalReport = ""
         let messages: unknown[] = []
         
-        while (true) {
+        while (Date.now() - startTime < initialTimeout || (assistantFinished && Date.now() - completionTime < postCompletionTimeout)) {
           try {
             messages = await context.session.context({ sessionID })
           } catch (err: unknown) {
@@ -272,15 +274,6 @@ export function registerReviewerTool(
             // We already saw "completed" and now have actual content
             finalReport = candidate
             break
-          }
-
-          // Check if we've exceeded post-completion timeout
-          if (assistantFinished && Date.now() - completionTime > postCompletionTimeout) {
-            return {
-              content: `egm_reviewer error: reviewer ${sessionID} timed out waiting for review content after completion signal.`,
-              ok: false,
-              metadata: { persona, sessionID, error: "timeout_after_completion" },
-            }
           }
 
           // Check if the session is finished (assistant said "completado")
