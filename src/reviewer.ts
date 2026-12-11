@@ -11,15 +11,8 @@
  *     `TargetStandard:`, `GoldfishContext:`);
  *   - the child reads the paths itself and sees none of the parent conversation.
  *
- * The isolation differs by necessity. DSH enforces it with a mounted agent
- * preset plus a tool guard; OpenCode has no such mount, so this tool creates the
- * child session pinned to a persona agent whose permissions already deny
- * everything except `read`, `glob` and `list` (see `agents.ts`). The child is
- * therefore read-only by the host's permission system, not by instruction.
- *
  * Reviewers are single-use. The session is created fresh for every call and is
- * never resumed, which is what upstream requires ("Do not fork the conversation
- * or resume a previous reviewer").
+ * never resumed.
  */
 import type { Context } from "./types.ts"
 
@@ -85,9 +78,6 @@ const INPUT_SCHEMA = {
   required: ["description", "prompt"],
 } as const
 
-/** Default timeout in milliseconds for reviewer sessions (increased for large projects). */
-const REVIEWER_TIMEOUT_MS = 600_000
-
 /** Result type returned by the reviewer tool. */
 export interface ReviewerResult {
   /** The review report content, or an error message when the review failed. */
@@ -105,10 +95,6 @@ export interface ReviewerResult {
 
 /**
  * Resolve which registered persona agent should run a review.
- *
- * The `Persona:` line in the envelope is an absolute path to the persona
- * markdown, which is not the agent id. The id comes from the file stem, so this
- * maps `agents/design_critic.md` to `egm-design` and accepts a short alias too.
  */
 export function resolvePersona(prompt: string, explicit?: string): string | undefined {
   if (explicit !== undefined && explicit.trim() !== "") {
@@ -129,11 +115,7 @@ export function resolvePersona(prompt: string, explicit?: string): string | unde
   return PERSONA_ALIASES[stem] ?? (stem.startsWith("egm-") ? stem : `egm-${stem.replaceAll("_", "-")}`)
 }
 
-/** Collect the assistant text of a finished child session.
- * 
- * Returns an empty string if the session was interrupted or the assistant
- * did not produce a meaningful response (e.g., "aborted", "interrupted").
- */
+/** Collect the assistant text of a finished child session. */
 function assistantText(messages: readonly unknown[]): string {
   const parts: string[] = []
   for (const raw of messages) {
@@ -142,7 +124,6 @@ function assistantText(messages: readonly unknown[]): string {
     for (const block of message.content) {
       if (block.type === "text" && typeof block.text === "string" && block.text.trim() !== "") {
         const text = block.text.trim()
-        // Exclude interruption messages that indicate the session was cut short
         const isInterrupted = /(aborted|interrupted|timed out)/iu.test(text)
         if (!isInterrupted) {
           parts.push(block.text)
@@ -155,10 +136,6 @@ function assistantText(messages: readonly unknown[]): string {
 
 /**
  * Register `egm_reviewer` on the tool domain.
- *
- * `knownPersonas` is the set of persona agent ids this plugin registered, so a
- * typo in the envelope fails loudly instead of silently falling back to the
- * caller's own agent.
  */
 export function registerReviewerTool(
   context: Pick<Context, "tool" | "session">,
@@ -203,9 +180,6 @@ export function registerReviewerTool(
           ? input.description.trim()
           : "EGM Goldfish reviewer"
 
-        // A fresh session per call. The agent pins the read-only permissions, and
-        // because it is never reused, a reviewer cannot drag one document version
-        // into the next.
         let sessionID: string | undefined
         try {
           const session = await context.session.create({
@@ -224,6 +198,10 @@ export function registerReviewerTool(
           sessionID = id
 
           await context.session.prompt({ sessionID, text: prompt })
+          
+          if (typeof context.session.wait === "function") {
+            await context.session.wait({ sessionID })
+          }
         } catch (err: unknown) {
           const error = err instanceof Error ? err : new Error(String(err))
           return {
@@ -233,7 +211,6 @@ export function registerReviewerTool(
           }
         }
 
-        // At this point sessionID is guaranteed to be defined (no error after assignment)
         if (sessionID === undefined) {
           return {
             content: "egm_reviewer error: internal state error - sessionID not assigned",
@@ -242,90 +219,20 @@ export function registerReviewerTool(
           }
         }
 
-        // Wait for the assistant to produce a meaningful response.
-        // Strategy for large projects (>30 min review time):
-        // 1. First, detect when the assistant finishes (says "completed") - use long timeout
-        // 2. After "completed", wait up to 600s for the actual review content
-        // 3. This ensures large codebases can be fully analyzed before timeout starts
-        const initialTimeout = 20 * 60 * 1000 // 20 minutes to allow agent to process large codebases
-        const postCompletionTimeout = 600_000 // 10 minutes to get final report after "completado"
-        const pollInterval = 1000 // 1 second between polls (less overhead)
-        const startTime = Date.now()
-        let assistantFinished = false
-        let completionTime = startTime
-        let finalReport = ""
-        let messages: unknown[] = []
-        
-        while (Date.now() - startTime < initialTimeout || (assistantFinished && Date.now() - completionTime < postCompletionTimeout)) {
-          try {
-            messages = await context.session.context({ sessionID })
-          } catch (err: unknown) {
-            const error = err instanceof Error ? err : new Error(String(err))
-            return {
-              content: `egm_reviewer error: could not retrieve session context - ${error.message}`,
-              ok: false,
-              metadata: { persona, sessionID, error: error.message },
-            }
-          }
-
-          // Check if any assistant message exists
-          const candidate = assistantText(messages)
-          if (assistantFinished && candidate !== "") {
-            // We already saw "completed" and now have actual content
-            finalReport = candidate
-            break
-          }
-
-          // If we have content AND saw completion, we're done
-          if (candidate !== "" && assistantFinished) {
-            finalReport = candidate
-            break
-          }
-
-          // Check if ANY assistant message contains completion signal
-          if (!assistantFinished) {
-            for (const raw of messages) {
-              const message = raw as { type?: string; content?: Array<{ type?: string; text?: string }> }
-              if (message.type === "assistant" && message.content !== undefined) {
-                for (const block of message.content) {
-                  if (block.type === "text" && typeof block.text === "string") {
-                    const textStr = block.text.trim()
-                    // Check for completion signal (but allow content to follow)
-                    if (/completado|completed|finish|done/i.test(textStr)) {
-                      assistantFinished = true
-                      completionTime = Date.now() // Mark when completion was signaled
-                      break
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          // Brief pause before polling again
-          await new Promise((resolve) => setTimeout(resolve, pollInterval))
-        }
-
-        // If assistant never finished, report the issue
-        if (!assistantFinished) {
+        let messages: unknown[]
+        try {
+          messages = await context.session.context({ sessionID })
+        } catch (err: unknown) {
+          const error = err instanceof Error ? err : new Error(String(err))
           return {
-            content: `egm_reviewer error: reviewer ${sessionID} timed out waiting for completion signal.`,
+            content: `egm_reviewer error: could not retrieve session context - ${error.message}`,
             ok: false,
-            metadata: { persona, sessionID, error: "timeout_no_completion" },
+            metadata: { persona, sessionID, error: error.message },
           }
         }
 
-        if (finalReport === "") {
-          // Final attempt to get the report
-          try {
-            messages = await context.session.context({ sessionID })
-            finalReport = assistantText(messages)
-          } catch {
-            // ignore
-          }
-        }
-
-        if (finalReport === "") {
+        const report = assistantText(messages)
+        if (report === "") {
           return {
             content: `egm_reviewer error: reviewer ${sessionID} finished without an assistant message. An empty review is not a clean review; start a fresh reviewer.`,
             ok: false,
@@ -334,9 +241,9 @@ export function registerReviewerTool(
         }
 
         return {
-          content: finalReport,
+          content: report,
           ok: true,
-          metadata: { persona, sessionID, reportLength: finalReport.length },
+          metadata: { persona, sessionID, reportLength: report.length },
         }
       },
     })
