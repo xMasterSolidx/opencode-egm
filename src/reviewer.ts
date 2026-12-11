@@ -276,15 +276,29 @@ export function registerReviewerTool(
             break
           }
 
-          // Check if the session is finished (assistant said "completado")
-          const lastMessage = messages[messages.length - 1] as { type?: string; content?: unknown } | undefined
-          if (lastMessage?.type === "assistant") {
-            const textContent = lastMessage.content
-            const textStr = String(textContent)
-            // Check if this is a completion message (but not the actual review)
-            if (/completado|completed|finish|done/i.test(textStr) && candidate === "") {
-              assistantFinished = true
-              completionTime = Date.now() // Mark when completion was signaled
+          // If we have content AND saw completion, we're done
+          if (candidate !== "" && assistantFinished) {
+            finalReport = candidate
+            break
+          }
+
+          // Check if ANY assistant message contains completion signal
+          if (!assistantFinished) {
+            for (const raw of messages) {
+              const message = raw as { type?: string; content?: Array<{ type?: string; text?: string }> }
+              if (message.type === "assistant" && message.content !== undefined) {
+                for (const block of message.content) {
+                  if (block.type === "text" && typeof block.text === "string") {
+                    const textStr = block.text.trim()
+                    // Check for completion signal (but allow content to follow)
+                    if (/completado|completed|finish|done/i.test(textStr)) {
+                      assistantFinished = true
+                      completionTime = Date.now() // Mark when completion was signaled
+                      break
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -298,6 +312,16 @@ export function registerReviewerTool(
             content: `egm_reviewer error: reviewer ${sessionID} timed out waiting for completion signal.`,
             ok: false,
             metadata: { persona, sessionID, error: "timeout_no_completion" },
+          }
+        }
+
+        if (finalReport === "") {
+          // Final attempt to get the report
+          try {
+            messages = await context.session.context({ sessionID })
+            finalReport = assistantText(messages)
+          } catch {
+            // ignore
           }
         }
 
